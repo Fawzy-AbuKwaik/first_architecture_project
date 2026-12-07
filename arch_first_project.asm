@@ -5,6 +5,8 @@
     err_msg: .asciiz "Error opening file.\n"
     success_msg: .asciiz "File read successfully.\n"
     empty_msg: .asciiz "File is empty.\n"
+    .align 2 # align the next data on a word boundary
+    number: .space 80 #array of 20 integers, each integer is 4 bytes
 
 .text
 .global main
@@ -85,8 +87,7 @@ file_opened:
     move $a0, $s0
     syscall
 
-    li $v0, 10          # syscall for exit
-    syscall
+    j load_convert_to_integer
 
 read_error:
     li $v0, 4
@@ -104,4 +105,63 @@ empty_file:
     li $v0, 10          # syscall for exit
     syscall
 
+load_convert_to_integer:
+    la $t0, file_buffer  # load the address of the buffer
+    li $t2, 10          # load the ASCII value of newline character
+    li $t3, 32          # load the ASCII value of space character
+    li $t4, 10          # load the base for multiplication (10 for decimal)
+    li $t5, 0           # initialize the integer value to 0
+    la $t6, number       # load the address of the number array
+    li $t7, 0           # initialize the flag = 0 target not stored 
+    li $t8, 0          # initialize the flag = 0 no digit has been read yet
+    li $t9, 13          # load the ASCII value of carriage return character(in windows, CRLF (Carriage Return + Line Feed) (\r\n))
+    
+convert_to_integer:    
+    lb $t1, 0($t0)      # load the first character of the string
+    beqz $t1, done_conversion # if the character is null terminator, we are done   
+    beq $t1, $t2, separator  # if the character is newline, skip it
+    beq $t1, $t3, separator  # if the character is space, skip it
+    beq $t1, $t9, separator  # if the character is carriage return, skip it
+    addi $t1, $t1, -48      # convert ASCII character to integer
+    mul $t5, $t5, $t4      # multiply the current number by 10
+    add $t5, $t5, $t1      # add the current digit to the total
+    li $t8, 1           # set the flag to indicate that a digit has been read
+    addi $t0, $t0, 1       # move to the next character
+    j convert_to_integer
 
+separator:
+    # Here you can implement the logic to handle separators (space or newline)
+    
+    beqz $t8, reset_number  # if no digit has been read, reset the number
+    beqz $t7, store_target  # if the target has not been stored, store it
+    
+    # If the target has already been stored, we can store the current integer value in the number array
+    sw $t5, 0($t6)      # store the current integer value in the number array
+    addi $t6, $t6, 4    # move to the next integer position in the array
+    j reset_number
+
+store_target:
+    move $s1, $t5      # save the current integer value in $s1
+    li $t7, 1           # set the flag to indicate that a target has been stored
+    
+reset_number:
+    li $t5,0 
+    addi $t0, $t0, 1
+    li $t8, 0           # reset the flag to indicate that no digit has been read yet
+    j convert_to_integer
+
+done_conversion:
+    # If the last integer value has not been stored, store it in the number array
+    
+    beqz $t8, parsing_finished  # if no digit has been read, skip storing the last integer
+    beqz $t7, save_last_target  # if the target has not been stored, store it
+    
+    sw $t5, 0($t6)      # store the current integer value in the number array
+    j parsing_finished
+
+save_last_target:
+    move $s1, $t5      # save the current integer value in $s
+    # addi $t6, $t6, 4    # move to the next integer position in the array
+parsing_finished:
+    li $v0, 10          # syscall for exit
+    syscall
