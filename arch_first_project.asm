@@ -115,13 +115,15 @@ load_convert_to_integer:
     li $t7, 0           # initialize the flag = 0 target not stored 
     li $t8, 0          # initialize the flag = 0 no digit has been read yet
     li $t9, 13          # load the ASCII value of carriage return character(in windows, CRLF (Carriage Return + Line Feed) (\r\n))
-    
+    li $s2, 0          # initialize the flag = 0 positive number
+
 convert_to_integer:    
     lb $t1, 0($t0)      # load the first character of the string
     beqz $t1, done_conversion # if the character is null terminator, we are done   
     beq $t1, $t2, separator  # if the character is newline, skip it
     beq $t1, $t3, separator  # if the character is space, skip it
     beq $t1, $t9, separator  # if the character is carriage return, skip it
+    beq $t1, 45, negative_number  # if the character is '-', set the flag for negative number
     addi $t1, $t1, -48      # convert ASCII character to integer
     mul $t5, $t5, $t4      # multiply the current number by 10
     add $t5, $t5, $t1      # add the current digit to the total
@@ -133,6 +135,10 @@ separator:
     # Here you can implement the logic to handle separators (space or newline)
     
     beqz $t8, reset_number  # if no digit has been read, reset the number
+    beqz $s2, sign_done  # if the number is positive, store it
+    subu $t5, $zero, $t5  # convert the number to negative
+
+sign_done: 
     beqz $t7, store_target  # if the target has not been stored, store it
     
     # If the target has already been stored, we can store the current integer value in the number array
@@ -146,14 +152,24 @@ store_target:
     
 reset_number:
     li $t5,0 
-    addi $t0, $t0, 1
+    li $s2, 0
     li $t8, 0           # reset the flag to indicate that no digit has been read yet
+    addi $t0, $t0, 1
+    j convert_to_integer
+
+negative_number:
+    li $s2, 1           # set the flag to indicate that the number is negative
+    addi $t0, $t0, 1      # move to the next character
     j convert_to_integer
 
 done_conversion:
     # If the last integer value has not been stored, store it in the number array
-    
     beqz $t8, parsing_finished  # if no digit has been read, skip storing the last integer
+    
+    beqz $s2, final_sign_done # if the number is positive, store it
+    subu $t5, $zero, $t5  # convert the number to negative
+
+final_sign_done:    
     beqz $t7, save_last_target  # if the target has not been stored, store it
     
     sw $t5, 0($t6)      # store the current integer value in the number array
