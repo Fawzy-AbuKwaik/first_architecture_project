@@ -7,6 +7,7 @@
     empty_msg: .asciiz "File is empty.\n"
     .align 2 # align the next data on a word boundary
     number: .space 80 #array of 20 integers, each integer is 4 bytes
+    max_size_msg: .asciiz "Error: More than 20 integers are not allowed.\n"
 
 .text
 .global main
@@ -116,6 +117,7 @@ load_convert_to_integer:
     li $t8, 0          # initialize the flag = 0 no digit has been read yet
     li $t9, 13          # load the ASCII value of carriage return character(in windows, CRLF (Carriage Return + Line Feed) (\r\n))
     li $s2, 0          # initialize the flag = 0 positive number
+    li $s3, 0         # array size counter
 
 convert_to_integer:    
     lb $t1, 0($t0)      # load the first character of the string
@@ -142,8 +144,10 @@ sign_done:
     beqz $t7, store_target  # if the target has not been stored, store it
     
     # If the target has already been stored, we can store the current integer value in the number array
+    bge $s3, 20, max_array_size  # if the array size reaches 20, print a message and exit
     sw $t5, 0($t6)      # store the current integer value in the number array
     addi $t6, $t6, 4    # move to the next integer position in the array
+    addi $s3, $s3, 1      # increment the array size counter
     j reset_number
 
 store_target:
@@ -172,12 +176,21 @@ done_conversion:
 final_sign_done:    
     beqz $t7, save_last_target  # if the target has not been stored, store it
     
+    bge $s3, 20, max_array_size  # if the array size reaches 20, print a message and exit
     sw $t5, 0($t6)      # store the current integer value in the number array
+    addi $s3, $s3, 1     # increment the array size counter
     j parsing_finished
 
 save_last_target:
     move $s1, $t5      # save the current integer value in $s
     # addi $t6, $t6, 4    # move to the next integer position in the array
+
+max_array_size:
+    li $v0, 4
+    la $a0, max_size_msg
+    syscall
+
 parsing_finished:
     li $v0, 10          # syscall for exit
     syscall
+
