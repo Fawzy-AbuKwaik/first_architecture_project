@@ -8,6 +8,7 @@
     .align 2 # align the next data on a word boundary
     number: .space 80 #array of 20 integers, each integer is 4 bytes
     max_size_msg: .asciiz "Error: More than 20 integers are not allowed.\n"
+    invalid_char_msg: .asciiz "Error: Invalid character found.\n"
 
 .text
 .global main
@@ -127,6 +128,8 @@ convert_to_integer:
     beq $t1, $t9, separator  # if the character is carriage return, skip it
     beq $t1, 45, negative_number  # if the character is '-', set the flag for negative number
     addi $t1, $t1, -48      # convert ASCII character to integer
+    bgt $t1, 9, invalid_char # if the character is not a digit, jump to invalid_char
+    bltz $t1, invalid_char  # if the character is not a digit,
     mul $t5, $t5, $t4      # multiply the current number by 10
     add $t5, $t5, $t1      # add the current digit to the total
     li $t8, 1           # set the flag to indicate that a digit has been read
@@ -162,6 +165,8 @@ reset_number:
     j convert_to_integer
 
 negative_number:
+    bnez $t8, invalid_char  # reject '-' if it appears after a digit
+    bnez $s2, invalid_char  # reject '-' if it appears after another '-
     li $s2, 1           # set the flag to indicate that the number is negative
     addi $t0, $t0, 1      # move to the next character
     j convert_to_integer
@@ -189,6 +194,13 @@ max_array_size:
     li $v0, 4
     la $a0, max_size_msg
     syscall
+    j parsing_finished
+
+invalid_char:
+    li $v0, 4
+    la $a0, invalid_char_msg
+    syscall
+    j parsing_finished
 
 parsing_finished:
     li $v0, 10          # syscall for exit
