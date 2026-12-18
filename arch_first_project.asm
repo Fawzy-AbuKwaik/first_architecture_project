@@ -17,6 +17,8 @@
     negSuf: .space 168 # 21 integers, each one is 8 bytes
     .align 3
     posSuf: .space 168
+    .align 2
+    chosen: .space 80 # array for choose if any element equal target
 
 .text
 .global main
@@ -402,3 +404,43 @@ check_low_positive_digits:
     sltu $v0, $t5, $t6
     bnez $v0, no_solution
     j search_subset
+
+search_subset:
+    la $t0, number
+    li $t1, 0
+    j initialize_chosen
+
+initialize_chosen:
+    bge $t1, $s3, initialize_chosen_done
+    sll $t4, $t1, 2
+    la $t5, chosen
+    addu $t5, $t5, $t4
+    sw $zero, 0($t5)
+
+    addiu $t1, $t1, 1
+    j initialize_chosen
+
+initialize_chosen_done:  
+    la $t0, number
+    li $t1, 0
+    j single_element_loop
+
+single_element_loop:
+    bge $t1, $s3, total_sum_check
+    lw $t2, 0($t0)
+    beq $t2, $s1, set_chosen
+
+    addiu $t1, $t1, 1
+    addiu $t0, $t0, 4
+    j single_element_loop 
+
+set_chosen:
+    sll $t4, $t1, 2
+    la $t5, chosen
+    addu $t5, $t5, $t4
+    li $t6, 1
+    sw $t6, 0($t5)
+
+    li $v0, 1
+    jr $ra
+
