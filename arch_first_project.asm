@@ -278,7 +278,10 @@ read_successfully:
     li $v0, 4
     la $a0, success_read_msg
     syscall
+
     jal build_bounds
+    jal precheck
+
     j parsing_finished
 
 parsing_finished:
@@ -444,3 +447,66 @@ set_chosen:
     li $v0, 1
     jr $ra
 
+total_sum_check:
+    la $t0, number
+    li $t1, 0
+
+    move $t3, $zero       # Sum Low 32 bits
+    move $t4, $zero       # Sum High 32 bits
+
+total_sum_loop:
+    bge $t1, $s3, total_sum_done
+
+    lw $t2, 0($t0)        # Load number[i]
+
+    # Sign extension of number[i]
+    sra $t5, $t2, 31
+
+    # Save old low word
+    move $t7, $t3
+
+    # 64-bit addition
+    addu $t3, $t3, $t2
+    sltu $t6, $t3, $t7
+
+    addu $t4, $t4, $t5
+    addu $t4, $t4, $t6
+
+    # Next element
+    addiu $t0, $t0, 4
+    addiu $t1, $t1, 1
+    j total_sum_loop
+
+total_sum_done:
+    # Sign extension of Target
+    sra $t5, $s1, 31
+
+    # Compare 64-bit sum with Target
+    bne $t4, $t5, no_precheck_match
+    bne $t3, $s1, no_precheck_match
+
+    # Total sum equals Target
+    la $t0, chosen
+    li $t1, 0
+
+select_all_loop:
+    bge $t1, $s3, total_sum_found
+
+    li $t2, 1
+    sw $t2, 0($t0)
+
+    addiu $t0, $t0, 4
+    addiu $t1, $t1, 1
+    j select_all_loop
+
+total_sum_found:
+    li $v0, 1             # Solution found
+    jr $ra
+
+no_precheck_match:
+    li $v0, 0             # Continue to DFS
+    jr $ra
+
+no_solution:
+    li $v0, -1
+    jr $ra
