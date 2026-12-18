@@ -1,18 +1,22 @@
 .data 
-    prompt: .asciiz "Enter input file name: "
+    prompt: .asciiz "\nEnter input file name: "
     file_name: .space 256
     file_buffer: .space 4096
-    err_msg: .asciiz "Error opening file.\n"
-    success_loaded_msg: .asciiz "File loaded successfully.\n"
-    success_read_msg: .asciiz "File read successfully.\n"
-    empty_msg: .asciiz "File is empty.\n"
+    err_msg: .asciiz "\nError opening file.\n"
+    success_loaded_msg: .asciiz "\nFile loaded successfully.\n"
+    success_read_msg: .asciiz "\nFile read successfully.\n"
+    empty_msg: .asciiz "\nFile is empty.\n"
     .align 2 # align the next data on a word boundary
     number: .space 80 #array of 20 integers, each integer is 4 bytes
-    max_size_msg: .asciiz "Error: More than 20 integers are not allowed.\n"
-    invalid_char_msg: .asciiz "Error: Invalid character found.\n"
-    overflow_msg: .asciiz "Error: Integer overflow occurred.\n"
-    missing_target_msg: .asciiz "Error: Missing target.\n"
-    no_array_msg: .asciiz "Error: No integers found in the file.\n"
+    max_size_msg: .asciiz "\nError: More than 20 integers are not allowed.\n"
+    invalid_char_msg: .asciiz "\nError: Invalid character found.\n"
+    overflow_msg: .asciiz "\nError: Integer overflow occurred.\n"
+    missing_target_msg: .asciiz "\nError: Missing target.\n"
+    no_array_msg: .asciiz "\nError: No integers found in the file.\n"
+    .align 3
+    negSuf: .space 168 # 21 integers, each one is 8 bytes
+    .align 3
+    posSuf: .space 168
 
 .text
 .global main
@@ -272,9 +276,129 @@ read_successfully:
     li $v0, 4
     la $a0, success_read_msg
     syscall
+    jal build_bounds
     j parsing_finished
 
 parsing_finished:
     li $v0, 10          # syscall for exit
     syscall
 
+build_bounds:
+
+    # load last index address
+    la $t0, negSuf
+    la $t1, posSuf
+    sll $t2, $s3, 3
+    addu $t3, $t0, $t2
+    addu $t4, $t1, $t2
+
+    # store 0 in the last index 
+    sw $zero, 4($t3)
+    sw $zero, 0($t3)
+  
+    sw $zero, 4($t4)
+    sw $zero, 0($t4)
+
+    addi $t5, $s3, -1
+    
+build_bounds_loop:
+    bltz $t5, build_bounds_done # array is finished
+    la $t6, number
+    sll $t7, $t5, 2
+    addu $t8, $t7, $t6
+    lw $t8, 0($t8)
+
+    lw $t0, 4($t3)
+    lw $t1, 0($t3)
+    lw $t2, 4($t4)
+    lw $t6, 0($t4)
+
+    #sign extension
+    sra $t9, $t8, 31
+
+    bltz $t8, load_to_negSuf 
+    bgez $t8, load_to_posSuf
+    
+
+load_to_negSuf:   
+    addu $t8, $t8, $t0
+    # if $t8 less than $t0 then exist carry
+    sltu $t0, $t8, $t0
+    addu $t1, $t1, $t9
+    addu $t1, $t1, $t0
+
+    addiu $t3, $t3, -8
+    sw $t8, 4($t3)
+    sw $t1, 0($t3)
+
+    addiu $t4, $t4, -8
+    sw $t2, 4($t4)
+    sw $t6, 0($t4)
+    j next_iteration
+  
+load_to_posSuf:
+    addu $t8, $t8, $t2
+    # if $t8 less than $t0 then exist carry
+    sltu $t2, $t8, $t2
+    addu $t6, $t6, $t9
+    addu $t6, $t6, $t2
+    
+    addiu $t4, $t4, -8
+    sw $t8, 4($t4)
+    sw $t6, 0($t4)
+
+    addiu $t3, $t3, -8
+    sw $t0, 4($t3)
+    sw $t1, 0($t3)
+    j next_iteration
+
+next_iteration:
+    addi $t5, $t5, -1
+    j build_bounds_loop
+
+build_bounds_done:
+    jr $ra # retuturn into linked address
+
+# load negSuf[0] and posSuf[0] then compare them with target
+precheck:
+    la $t0, negSuf
+    la $t1, posSuf
+    lw $t2, 0($t0)
+    lw $t3, 4($t0)
+    lw $t4, 0($t1)
+    lw $t5, 4($t1)
+
+    # sign extension for target
+    move $t6, $s1
+    sra $t7, $s1, 31
+
+    # check High 32 bits if target less than negSuf[0] then no solution
+    slt $v0, $t7, $t2
+    bnez $v0, no_solution
+
+    # if target greater than negSuf[0] then compare with posSuf[0]
+    slt $v0, $t2, $t7
+    bnez $v0, check_positive_bound
+
+    # if target equals negSuf[0] then compare with lowest digits
+    j check_low_nigative_digits
+    
+
+check_low_nigative_digits:
+    sltu $v0, $t6, $t3
+    bnez $v0, no_solution
+    j check_positive_bound
+
+check_positive_bound:
+    slt $v0, $t4, $t7
+    bnez $v0, no_solution
+
+    slt $v0, $t7, $t4
+    bnez $v0, search_subset
+
+    j check_low_positive_digits
+
+check_low_positive_digits:
+    sltu $v0, $t5, $t6
+    bnez $v0, no_solution
+    j search_subset
