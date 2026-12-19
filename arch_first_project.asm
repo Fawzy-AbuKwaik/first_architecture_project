@@ -18,7 +18,7 @@
     .align 3
     posSuf: .space 168
     .align 2
-    chosen: .space 80 # array for choose if any element equal target
+    chosen: .space 80 # # Selection flags: 1 = included, 0 = excluded
 
 .text
 .global main
@@ -279,7 +279,7 @@ read_successfully:
     la $a0, success_read_msg
     syscall
 
-    jal build_bounds
+    jal build_bounds #  jump and link
     jal precheck
 
     j parsing_finished
@@ -377,44 +377,51 @@ precheck:
     move $t6, $s1
     sra $t7, $s1, 31
 
-    # check High 32 bits if target less than negSuf[0] then no solution
+    # If Target High < negSuf High, no subset can reach the target
     slt $v0, $t7, $t2
     bnez $v0, no_solution
 
-    # if target greater than negSuf[0] then compare with posSuf[0]
+    # If Target High > negSuf High, check positive
     slt $v0, $t2, $t7
     bnez $v0, check_positive_bound
 
-    # if target equals negSuf[0] then compare with lowest digits
+    # If Target High = negSuf High, check low
     j check_low_nigative_digits
     
-
 check_low_nigative_digits:
+    # If Target low > negSuf low, no subset can reach the target (2's complement)
     sltu $v0, $t6, $t3
     bnez $v0, no_solution
     j check_positive_bound
 
 check_positive_bound:
+    # If Target High > posSuf High, no subset can reach the target
     slt $v0, $t4, $t7
     bnez $v0, no_solution
 
+    # If Target High < posSuf High, search subset
     slt $v0, $t7, $t4
     bnez $v0, search_subset
 
+    # If Target High = posSuf High, check low
     j check_low_positive_digits
 
 check_low_positive_digits:
+    # If Target low > posSuf low, no subset can reach the target
     sltu $v0, $t5, $t6
     bnez $v0, no_solution
     j search_subset
 
+# strarting search subset
 search_subset:
     la $t0, number
     li $t1, 0
     j initialize_chosen
 
+# Example: chosen = [0,1,0,0] means only the second element is selected
+# intialize chosen = [0,0,0,0]
 initialize_chosen:
-    bge $t1, $s3, initialize_chosen_done
+    bge $t1, $s3, initialize_chosen_done # read all index is done
     sll $t4, $t1, 2
     la $t5, chosen
     addu $t5, $t5, $t4
@@ -428,24 +435,25 @@ initialize_chosen_done:
     li $t1, 0
     j single_element_loop
 
-single_element_loop:
-    bge $t1, $s3, total_sum_check
-    lw $t2, 0($t0)
-    beq $t2, $s1, set_chosen
 
-    addiu $t1, $t1, 1
-    addiu $t0, $t0, 4
+single_element_loop:
+    bge $t1, $s3, total_sum_check # if no element equals target calculate summation
+    lw $t2, 0($t0)
+    beq $t2, $s1, set_chosen # set if target = number[$t0]
+
+    addiu $t1, $t1, 1 # next index of chosen
+    addiu $t0, $t0, 4 # next address of number array
     j single_element_loop 
 
 set_chosen:
-    sll $t4, $t1, 2
+    sll $t4, $t1, 2 # Offset = index * 4 bytes
     la $t5, chosen
     addu $t5, $t5, $t4
     li $t6, 1
     sw $t6, 0($t5)
 
-    li $v0, 1
-    jr $ra
+    li $v0, 1 # find subset
+    jr $ra 
 
 total_sum_check:
     la $t0, number
@@ -456,20 +464,15 @@ total_sum_check:
 
 total_sum_loop:
     bge $t1, $s3, total_sum_done
-
-    lw $t2, 0($t0)        # Load number[i]
-
-    # Sign extension of number[i]
-    sra $t5, $t2, 31
-
-    # Save old low word
-    move $t7, $t3
+    lw $t2, 0($t0) # Load the current array element
+    sra $t5, $t2, 31 # Sign-extend current element to 64 bits
+    move $t7, $t3 # Save old low word
 
     # 64-bit addition
-    addu $t3, $t3, $t2
-    sltu $t6, $t3, $t7
+    addu $t3, $t3, $t2 # 32-bit low
+    sltu $t6, $t3, $t7 # carry (compare new value with old value to check carry)
 
-    addu $t4, $t4, $t5
+    addu $t4, $t4, $t5 # 32-bit high
     addu $t4, $t4, $t6
 
     # Next element
@@ -478,18 +481,18 @@ total_sum_loop:
     j total_sum_loop
 
 total_sum_done:
-    # Sign extension of Target
-    sra $t5, $s1, 31
+    sra $t5, $s1, 31 # Sign extension of Target
 
     # Compare 64-bit sum with Target
-    bne $t4, $t5, no_precheck_match
-    bne $t3, $s1, no_precheck_match
+    bne $t4, $t5, no_precheck_match # continue to DFS if high 32-bit of sum dosn't equal high 32-bit of extended target
+    bne $t3, $s1, no_precheck_match # # continue to DFS if low 32-bit of sum dosn't equal low 32-bit of target
 
     # Total sum equals Target
     la $t0, chosen
     li $t1, 0
 
-select_all_loop:
+# set all chosen 
+select_all_loop: 
     bge $t1, $s3, total_sum_found
 
     li $t2, 1
